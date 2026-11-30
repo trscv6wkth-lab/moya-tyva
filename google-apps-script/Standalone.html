@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base target="_top">
+<title>Отзывы — Моя Тыва</title>
+<style>
+* { box-sizing: border-box; }
+body { background: #f7f2e9; color: #202e3b; margin: 0; font: 1rem/1.6 system-ui, sans-serif; }
+main { width: min(100% - 2rem, 700px); margin: 2rem auto 3rem; }
+h1, h2 { font-family: Georgia, serif; line-height: 1.12; margin: .65em 0 .45em; }
+h1 { font-size: clamp(2.4rem, 6vw, 4rem); }
+a { color: #78311f; }
+form, li { border: 1px solid #dcd0c1; background: #fffcf5; border-radius: 8px; padding: 1.1rem; }
+label { display: block; margin-top: .75rem; font-weight: 700; }
+input, textarea, select { font: inherit; width: 100%; padding: .35rem .55rem; border-radius: 4px; border: 1px solid #ab9d8f; }
+button { font: inherit; font-weight: 700; background: #9b442d; color: white; border: 0; border-radius: 5px; padding: .6rem .85rem; cursor: pointer; }
+button:disabled { opacity: .6; }
+:focus-visible { outline: 3px solid #9b442d; outline-offset: 3px; }
+ul { padding: 0; list-style: none; }
+li { margin: .7rem 0; overflow-wrap: anywhere; }
+li p, #status { margin: .45rem 0 0; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+<a href="https://trscv6wkth-lab.github.io/moya-tyva/reviews.html">Моя Тыва</a>
+<h1>Отзывы</h1>
+<form id="review">
+  <label for="name">Имя или псевдоним</label>
+  <input id="name" name="name" maxlength="60" autocomplete="nickname" required>
+  <label for="rating">Оценка</label>
+  <select id="rating" name="rating" required>
+    <option value="">Выберите оценку</option>
+    <option value="5">5 — отлично</option><option value="4">4 — хорошо</option><option value="3">3 — нормально</option><option value="2">2 — слабо</option><option value="1">1 — плохо</option>
+  </select>
+  <label for="text">Отзыв</label>
+  <textarea id="text" name="text" rows="4" minlength="5" maxlength="600" required aria-describedby="note"></textarea>
+  <p id="note">Имя, оценка и текст будут видны посетителям.</p>
+  <button type="submit">Отправить отзыв</button>
+  <p id="status" role="status"></p>
+</form>
+<h2>Отзывы посетителей</h2>
+<p id="list-status" role="status">Загружаем отзывы…</p>
+<ul id="list"></ul>
+</main>
+<script>
+const form = document.querySelector('#review');
+const status = document.querySelector('#status');
+const list = document.querySelector('#list');
+const listStatus = document.querySelector('#list-status');
+const button = form.querySelector('button');
+let attempt;
+
+function showReviews(result) {
+  if (!result.ok) {
+    listStatus.textContent = result.error;
+    return;
+  }
+  list.replaceChildren(...result.reviews.map((review) => {
+    const item = document.createElement('li');
+    const name = document.createElement('strong');
+    const text = document.createElement('p');
+    name.textContent = review.name + ' · ' + review.rating + ' из 5';
+    text.textContent = review.text;
+    item.append(name, text);
+    return item;
+  }));
+  listStatus.textContent = result.reviews.length ? '' : 'Здесь пока нет отзывов. Вы можете оставить первый.';
+}
+
+function loadReviews() {
+  google.script.run.withSuccessHandler(showReviews)
+    .withFailureHandler(() => { listStatus.textContent = 'Не удалось загрузить список отзывов.'; })
+    .reviewRequest('list', null);
+}
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const fields = Object.fromEntries(new FormData(form));
+  fields.name = fields.name.trim();
+  fields.text = fields.text.trim();
+  if (!fields.name || fields.text.length < 5) {
+    status.textContent = 'Укажите имя и напишите отзыв длиной от 5 символов.';
+    return;
+  }
+  const input = JSON.stringify(fields);
+  if (attempt?.input !== input) attempt = {input, id: crypto.randomUUID()};
+  fields.id = attempt.id;
+  button.disabled = true;
+  status.textContent = 'Сохраняем отзыв…';
+  google.script.run.withSuccessHandler((result) => {
+    button.disabled = false;
+    if (!result.ok) {
+      status.textContent = result.error;
+      return;
+    }
+    status.textContent = 'Спасибо! Ваш отзыв сохранён.';
+    form.reset();
+    attempt = undefined;
+    loadReviews();
+  }).withFailureHandler(() => {
+    button.disabled = false;
+    status.textContent = 'Не удалось сохранить отзыв. Текст сохранён в форме.';
+  }).reviewRequest('save', fields);
+});
+
+loadReviews();
+</script>
+</body></html>

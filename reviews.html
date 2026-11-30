@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/site.js" defer></script>
   <script src="assets/review-config.js" defer></script>
-  <script src="assets/reviews.js" defer></script>
+  <script src="assets/reviews.js?v=4" defer></script>
 </head>
 <body class="page-reviews">
   <a class="skip-link" href="#main">Перейти к содержанию</a>
@@ -50,6 +50,7 @@
           <div hidden><label>Сайт <input name="website" tabindex="-1" autocomplete="off"></label></div>
           <button class="button button-primary" type="submit" disabled>Отправить отзыв</button>
           <p id="review-status" class="status" role="status"></p>
+          <p class="alternate-review"><a id="review-fallback" class="text-link" target="_blank" rel="noopener" hidden>Открыть форму в отдельной вкладке</a></p>
           <noscript><p>Для отправки и просмотра отзывов включите JavaScript.</p></noscript>
         </form>
       </section>

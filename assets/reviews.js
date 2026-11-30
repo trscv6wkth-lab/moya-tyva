@@ -4,6 +4,11 @@ const feed = document.querySelector('#review-list');
 const feedStatus = document.querySelector('#feed-status');
 const send = form.querySelector('button[type=submit]');
 const endpoint = window.TYVA_REVIEWS_URL;
+const fallback = document.querySelector('#review-fallback');
+if (endpoint) {
+  fallback.href = new URL('?view=reviews', endpoint);
+  fallback.hidden = false;
+}
 let lastAttempt;
 
 function connectReviews() {
@@ -131,5 +136,5 @@ if (requestReviews) {
   loadReviews();
 } else {
   feedStatus.textContent = 'Сервис отзывов ещё не подключён.';
-  status.textContent = 'Отправка отзывов пока недоступна.';
+  status.textContent = 'Для отправки со страницы откройте сайт по HTTPS или через локальный сервер.';
 }

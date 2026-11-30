@@ -79,7 +79,8 @@ function saveReview_(form) {
 }
 
 function doGet(request) {
-  const {origin, channel, bridge} = request && request.parameter || {};
+  const {origin, channel, bridge, view} = request && request.parameter || {};
+  if (view === 'reviews') return HtmlService.createHtmlOutputFromFile('Standalone').setTitle('Отзывы — Моя Тыва');
   if (bridge !== '1') return json_(listReviews_());
 
   const local = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?$/.test(origin || '');
