@@ -2,5 +2,10 @@
   "timeZone": "Asia/Krasnoyarsk",
   "exceptionLogging": "STACKDRIVER",
   "runtimeVersion": "V8",
-  "oauthScopes": ["https://www.googleapis.com/auth/spreadsheets"]
+  "oauthScopes": ["https://www.googleapis.com/auth/drive.file"],
+  "dependencies": {
+    "enabledAdvancedServices": [
+      {"userSymbol": "Sheets", "serviceId": "sheets", "version": "v4"}
+    ]
+  }
 }

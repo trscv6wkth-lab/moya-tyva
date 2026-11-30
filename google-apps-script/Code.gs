@@ -1,46 +1,45 @@
-const COLUMNS = ['ID запроса', 'Дата', 'Имя', 'Оценка', 'Отзыв'];
 const REVIEW_TAB = 'Отзывы';
-
-function json_(data) {
-  return ContentService.createTextOutput(JSON.stringify(data))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
-function sheet_() {
-  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
-  if (!id) throw new Error('SPREADSHEET_ID is missing');
-  const tab = SpreadsheetApp.openById(id).getSheetByName(REVIEW_TAB);
-  if (!tab) throw new Error('Run setup before deployment');
-  return tab;
-}
+const COLUMNS = ['ID запроса', 'Дата', 'Имя', 'Оценка', 'Отзыв'];
 
 function setup() {
-  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
-  if (!id) throw new Error('Add SPREADSHEET_ID in project settings');
-  const file = SpreadsheetApp.openById(id);
-  const tab = file.getSheetByName(REVIEW_TAB) || file.insertSheet(REVIEW_TAB);
-  if (tab.getLastRow() === 0) {
-    tab.getRange(1, 1, 1, COLUMNS.length).setValues([COLUMNS]);
-    tab.setFrozenRows(1);
+  const properties = PropertiesService.getScriptProperties();
+  let id = properties.getProperty('REVIEWS_FILE_ID');
+  if (!id) {
+    const file = Sheets.Spreadsheets.create({
+      properties: {title: 'Моя Тыва — отзывы сайта', timeZone: 'Asia/Krasnoyarsk'},
+      sheets: [{properties: {title: REVIEW_TAB, gridProperties: {frozenRowCount: 1}}}]
+    });
+    id = file.spreadsheetId;
+    properties.setProperty('REVIEWS_FILE_ID', id);
   }
+
+  Sheets.Spreadsheets.Values.update({values: [COLUMNS]}, id, REVIEW_TAB + '!A1:E1', {valueInputOption: 'RAW'});
+  console.log('https://docs.google.com/spreadsheets/d/' + id + '/edit');
+}
+
+function json_(data) {
+  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function fileId_() {
+  const id = PropertiesService.getScriptProperties().getProperty('REVIEWS_FILE_ID');
+  if (!id) throw new Error('Run setup before deployment');
+  return id;
+}
+
+function rows_(id) {
+  return Sheets.Spreadsheets.Values.get(id, REVIEW_TAB + '!A2:E').values || [];
 }
 
 function review_(row) {
-  return {
-    id: String(row[0]),
-    date: new Date(row[1]).toISOString(),
-    name: String(row[2]),
-    rating: Number(row[3]),
-    text: String(row[4])
-  };
+  const [id, date, name, rating, text] = row;
+  return {id, date, name, rating: Number(rating), text};
 }
 
 function doGet() {
   try {
-    const tab = sheet_();
-    const count = Math.min(Math.max(tab.getLastRow() - 1, 0), 50);
-    const rows = count ? tab.getRange(tab.getLastRow() - count + 1, 1, count, COLUMNS.length).getValues() : [];
-    return json_({ok: true, reviews: rows.filter(row => row[0] && row[1]).reverse().map(review_)});
+    const reviews = rows_(fileId_()).filter(row => row.length === 5).slice(-50).reverse().map(review_);
+    return json_({ok: true, reviews});
   } catch (error) {
     console.error(error);
     return json_({ok: false, error: 'Не удалось загрузить отзывы.'});
@@ -58,21 +57,20 @@ function doPost(request) {
       !Number.isInteger(rating) || rating < 1 || rating > 5) {
     return json_({ok: false, error: 'Проверьте имя, оценку и текст отзыва.'});
   }
+
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(8000);
-    const tab = sheet_();
-    const count = tab.getLastRow() - 1;
-    const existing = count > 0 && tab.getRange(2, 1, count, 1)
-      .createTextFinder(id).matchEntireCell(true).matchCase(true).findNext();
-    if (existing) {
-      return json_({ok: true, review: review_(tab.getRange(existing.getRow(), 1, 1, COLUMNS.length).getValues()[0])});
-    }
-    const date = new Date();
-    // Prefix user text so the spreadsheet treats it as literal text, including leading "=".
-    tab.appendRow([id, date, "'" + name, rating, "'" + text]);
-    SpreadsheetApp.flush();
-    return json_({ok: true, review: review_([id, date, name, rating, text])});
+    const fileId = fileId_();
+    const existing = rows_(fileId).find(row => row[0] === id && row.length === 5);
+    if (existing) return json_({ok: true, review: review_(existing)});
+
+    const row = [id, new Date().toISOString(), name, rating, text];
+    Sheets.Spreadsheets.Values.append({values: [row]}, fileId, REVIEW_TAB + '!A:E', {
+      valueInputOption: 'RAW',
+      insertDataOption: 'INSERT_ROWS'
+    });
+    return json_({ok: true, review: review_(row)});
   } catch (error) {
     console.error(error);
     return json_({ok: false, error: 'Не удалось сохранить отзыв. Попробуйте ещё раз.'});
