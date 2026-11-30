@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Сервис отзывов</title></head>
+<body>
+<script>
+'use strict';
+const parentOrigin = <?!= JSON.stringify(origin) ?>;
+const channel = <?!= JSON.stringify(channel) ?>;
+const root = window.top;
+
+window.addEventListener('message', (event) => {
+  const data = event.data;
+  if (event.source !== root || event.origin !== parentOrigin || data?.channel !== channel) return;
+  if (!/^[a-f0-9-]{36}$/.test(data.request || '')) return;
+
+  const reply = (result) => root.postMessage({kind: 'result', channel, request: data.request, data: result}, parentOrigin);
+  google.script.run
+    .withSuccessHandler(reply)
+    .withFailureHandler(() => reply({ok: false, error: 'Сервис отзывов временно недоступен.'}))
+    .reviewRequest(data.action, data.fields);
+});
+
+root.postMessage({kind: 'ready', channel}, parentOrigin);
+</script>
+</body>
+</html>

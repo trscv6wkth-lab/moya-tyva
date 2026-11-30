@@ -6,19 +6,58 @@ const send = form.querySelector('button[type=submit]');
 const endpoint = window.TYVA_REVIEWS_URL;
 let lastAttempt;
 
-async function requestReviews(fields) {
-  const response = await fetch(endpoint, {
-    method: fields ? 'POST' : 'GET',
-    body: fields,
-    cache: 'no-store',
-    credentials: 'omit',
-    signal: AbortSignal.timeout(15000)
+function connectReviews() {
+  const channel = crypto.randomUUID();
+  const pending = new Map();
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.title = 'Сервис отзывов «Моя Тыва»';
+  const bridgeUrl = new URL(endpoint);
+  bridgeUrl.search = new URLSearchParams({bridge: '1', origin: location.origin, channel});
+  frame.src = bridgeUrl;
+  let server;
+
+  const ready = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Не удалось подключить сервис отзывов.')), 14000);
+    window.addEventListener('message', (event) => {
+      const message = event.data;
+      const trustedOrigin = /^https:\/\/(?:script\.google\.com|(?:[a-z0-9-]+-)?script\.googleusercontent\.com)$/.test(event.origin);
+      if (!trustedOrigin || !event.source || message?.channel !== channel) return;
+      if (message.kind === 'ready' && !server) {
+        server = {source: event.source, origin: event.origin};
+        clearTimeout(timeout);
+        resolve();
+      }
+      if (message.kind !== 'result' || event.source !== server?.source || event.origin !== server.origin) return;
+      pending.get(message.request)?.(message.data);
+    });
   });
-  if (!response.ok) throw new Error('Невозможно связаться с сервисом отзывов.');
-  const data = await response.json();
-  if (!data.ok) throw new Error(data.error || 'Сервис отзывов временно недоступен.');
-  return data;
+  document.body.append(frame);
+
+  return async (fields) => {
+    await ready;
+    const request = crypto.randomUUID();
+    const data = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        pending.delete(request);
+        reject(new Error('Ответ не получен. Текст сохранён в форме. Попробуйте ещё раз.'));
+      }, 12000);
+      pending.set(request, (result) => {
+        clearTimeout(timeout);
+        pending.delete(request);
+        resolve(result);
+      });
+      server.source.postMessage({
+        channel, request, action: fields ? 'save' : 'list',
+        fields: fields ? Object.fromEntries(fields) : null
+      }, server.origin);
+    });
+    if (!data?.ok) throw new Error(data?.error || 'Сервис отзывов временно недоступен.');
+    return data;
+  };
 }
+
+const requestReviews = endpoint && /^https?:$/.test(location.protocol) ? connectReviews() : null;
 
 function makeReview(review) {
   const item = document.createElement('li');
@@ -87,7 +126,7 @@ form.addEventListener('submit', async (event) => {
   }
 });
 
-if (endpoint) {
+if (requestReviews) {
   send.disabled = false;
   loadReviews();
 } else {
